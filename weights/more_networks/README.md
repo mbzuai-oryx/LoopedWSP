@@ -25,7 +25,9 @@ task, which is in [`prompts/`](../../prompts/). Each one ran once on its test se
 
 `chess_v13/`, `chess_v14/`, `chess_v15/` and `chess_v16/` play chess. Claude wrote every weight with code, with no
 training. One loop of the block is one step of an alpha-beta search (the method classic chess engines use), so more
-loops search deeper. The evaluation (material, piece-square tables, mobility) is written by hand.
+loops search deeper. When the search stops, it scores a position by the value of each side's pieces, a bonus or
+penalty for the square each piece stands on (tables written by hand), and a bonus for every square its knights,
+bishops, rooks and queens can reach. None of these numbers was fitted to games.
 
 - **Input:** the board as 64 characters (a8 to h8, then a7 to h7, down to a1 to h1, with `.` for an empty square),
   the side to move (`w` or `b`), four castling characters (`K`, `Q`, `k`, `q` or `-`) and the en-passant square (two
