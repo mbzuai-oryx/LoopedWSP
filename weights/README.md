@@ -6,8 +6,12 @@ The weights of the transformers Claude wrote.
 
 - `networks/`: ten transformers, each as `<name>.npz` (the weights) and `<name>.json` (its shape and loop count).
 - `run.py`: runs any of them. It needs only Python 3 and numpy.
+- `run_grid.py`: a faster runner for `maze`, numpy only: each cell attends only to its 5×5 neighborhood, and it stops
+  once a loop changes nothing. Same answers as `run.py` on all 1,000 Maze-Hard test mazes, about 1.3 s a maze on
+  one CPU core (`python run_grid.py maze.txt`, any side up to 128).
 - [`more_networks/`](more_networks/): the other transformers Claude wrote (Sudoku-Extreme, GraphWalks, CLRS-Text,
-  SATLIB, PlanBench and the maze transformers written under a cap on the number of weights), with their own runner.
+  SATLIB, PlanBench, the maze transformers written under a cap on the number of weights, and chess), with their own
+  runner.
 
 | Name | Task |
 |---|---|
