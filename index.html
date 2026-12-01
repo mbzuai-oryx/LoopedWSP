@@ -791,6 +791,13 @@
 <p>The 19,936 weights are not a minimum. We gave five fresh Claude Code sessions only the task and a cap on the number of weights, of 1K, 5K, 10K, 20K or 40K. All five kept the accuracy at 100%. The smallest needs only 928 weights, 1,900 times fewer than LDT.</p>
 
 
+<h3 id="bigger-mazes">Mazes far bigger than 30×30</h3>
+
+<p>Maze-Hard mazes are 30×30, but nothing in the transformer depends on that size. Each attention head picks out one neighbor of a cell, and the position tables extend to bigger grids by the same formula, the row r, the column c and their squares. So we ran the same weights on much larger mazes, made in the Maze-Hard style. Above 4,096×4,096, Maze-Hard's rule on path length can no longer be met, so there the goal sits at the open cell farthest from the start.</p>
+
+<p>The transformer found the exact shortest path at every size we tried: all 30 mazes at 60×60, all 3 at 1,024×1,024, and one maze of 100,000×100,000, with 10 billion cells and a path of 119,395 steps. That one took 82 minutes and about 25 GB of memory on one GPU, because we computed only the cells whose neighbors had changed in the loop before. On 23 test runs up to 1,024×1,024, that matched computing every cell, loop for loop. HRM, TRM and EBR, run from their released Maze-Hard checkpoints with only the grid size changed, solved none of the mazes from 60×60 up. At 1,024×1,024, HRM and TRM already need about 26 GB for one maze, more than the written transformer needs for a maze with 10,000 times as many cells.</p>
+
+
 <h2 id="maze-claude"><span class="qn">3.</span> Why Claude can write the transformer but can't solve the maze</h2>
 
 <p>Throughout, Claude is Claude Opus 5.5. When it solves a task itself, it answers in text, and when it writes a transformer, it works in a Claude Code session. As a check, we also had Claude solve 50 mazes in text inside Claude Code, with no tools. It found the shortest path in 38% of them, against 48% through the API with the “told how to search” prompt described below. Perhaps Claude scores low simply because it doesn't approach the maze systematically. To test this, we started from the LDT paper's prompt, in which Claude sees the maze as 30 lines of 30 characters and answers by writing out the same grid with the cells of its path marked. We then changed one thing at a time.</p>
@@ -1036,6 +1043,13 @@
 
 <p>Claude on its own did well on planning but slipped on SAT. It gave 10 assignments that do not satisfy their formula and missed 9 of the 50 unsatisfiable formulas, after a median of 88,309 output tokens on each of those.</p>
 
+
+
+<h3 id="chess">Chess, one search step per loop</h3>
+
+<p>Claude also wrote a transformer that plays chess, again with no training. It reads the position as text, the 64 squares followed by the side to move, the castling rights and the en passant square, and writes its move, such as g1f3. One loop of the block is one step of an alpha-beta search, the method classic chess engines such as Stockfish are built on: enter a position, pick the next move to try and make it, or take back the score of a reply. The square tokens hold the board and also the search's stack of positions, and the answer is the best move found so far, so more loops search deeper. The evaluation (material, a hand-written table of good squares for each piece, and mobility) is written by hand, not fitted to games. The strongest versions also keep a table of 65,536 positions already searched inside the network. That table makes them large, about 470 million weights, though only 160,878 of them are nonzero.</p>
+
+<p>We measured strength in games against Stockfish 17.1 set to fixed strength levels from 2,000 to 3,190 Elo, and fitted ratings on that scale. The games were played by a C program that runs the same search as the transformer, loop for loop, and the times are that program's on one CPU core. With about 1.5 seconds a move, the transformer rates 2,970 (95% interval 2,958 to 2,982). With a quarter of a second it rates 2,825, and with a billion loops, about 80 seconds a move, just over 3,000. At a billion loops it also holds its own against chess networks that pick a move without searching: four versions scored 51% to 55% against Leela Chess Zero's BT4 network, and one scored 59% against the 270-million-weight model from DeepMind's <a href="https://arxiv.org/abs/2402.04494">Grandmaster-Level Chess Without Search</a>. The weights are in the <a href="https://github.com/mbzuai-oryx/LoopedWSP">LoopedWSP repository</a>.</p>
 
 
 <h2 id="interp"><span class="qn">6.</span> Weight-space writing is interpretability by construction</h2>
