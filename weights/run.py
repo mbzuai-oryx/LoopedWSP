@@ -94,16 +94,37 @@ def load(name):
     return net
 
 
-def layer(L, h, cache):
-    """One layer for the new rows h. They see the cached rows (if any) and each other (one row, or a whole input)."""
+MAX_SCORES = 2 ** 20  # at most 8 MiB per float64 score matrix
+
+
+def attend(q, k, v, causal):
+    """Split queries only, so each softmax still sees a complete row of keys."""
+    rows = max(1, MAX_SCORES // len(k))
+    scale = np.sqrt(q.shape[1])
+    if len(q) == 1 or (not causal and len(q) <= rows):
+        return softmax(q @ k.T / scale) @ v
+    out = np.empty((len(q), v.shape[1]))
+    for start in range(0, len(q), rows):
+        stop = min(start + rows, len(q))
+        # The new queries occupy the last len(q) positions in the cache.
+        end = len(k) - len(q) + stop if causal else len(k)
+        s = q[start:stop] @ k[:end].T / scale
+        if causal:
+            pos = len(k) - len(q) + np.arange(start, stop)
+            s[np.arange(end) > pos[:, None]] = -np.inf
+        out[start:stop] = softmax(s) @ v[:end]
+    return out
+
+
+def layer(L, h, cache, causal=False):
+    """One layer for the new rows h. Each head sees cached rows and the allowed part of the new block."""
     if L["heads"]:
         Q, K, V = h @ L["Wq"], h @ L["Wk"], h @ L["Wv"]
         if cache is not None:
             K, V = cache.add(K, V)
         outs, q0, v0 = [], 0, 0
         for dk, dv in L["heads"]:
-            s = Q[:, q0:q0 + dk] @ K[:, q0:q0 + dk].T / np.sqrt(dk)
-            outs.append(softmax(s) @ V[:, v0:v0 + dv])
+            outs.append(attend(Q[:, q0:q0 + dk], K[:, q0:q0 + dk], V[:, v0:v0 + dv], causal))
             q0, v0 = q0 + dk, v0 + dv
         h = h + np.hstack(outs) @ L["Wo"]
     return h + np.maximum(h @ L["W1"] + L["b1"], 0.0) @ L["W2"] + L["b2"]
@@ -117,9 +138,10 @@ def forward(net, toks, p0, R, caches=None):
     h = net["emb"][0][T[:, 0]].copy()
     for f in range(1, T.shape[1]):
         h += net["emb"][f][T[:, f]]
+    causal = net["cfg"]["mask"] == "causal"
     for t in range(R):
         for l, L in enumerate(net["layers"]):
-            h = layer(L, h, caches[t][l] if caches else None)
+            h = layer(L, h, caches[t][l] if caches else None, causal)
     rows = h if net["cfg"]["readout"] == "all" else h[-1:]
     return rows @ net["W_out"] + net["b_out"]
 
@@ -139,12 +161,11 @@ def generate(net, toks):
     if c["readout"] == "all":
         return [int(i) for i in forward(net, toks, 0, R).argmax(-1)]
     seq, gen = list(toks), []
-    caches = [[Cache() for _ in net["layers"]] for _ in range(R)] if c["mask"] != "none" else None
-    if c["mask"] == "causal":
-        for i, tk in enumerate(toks):
-            lg = forward(net, [tk], i, R, caches)
-    else:
-        lg = forward(net, toks, 0, R, caches)
+    # Single-output tasks never decode a second token. Avoid keeping a cache per loop.
+    caches = None
+    if c["mask"] != "none" and c["max_new"] != 1:
+        caches = [[Cache() for _ in net["layers"]] for _ in range(R)]
+    lg = forward(net, toks, 0, R, caches)
     while True:
         o = int(np.argmax(lg[-1]))
         if o == c["end_id"]:
