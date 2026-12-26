@@ -54,8 +54,8 @@ The response is returned unchanged: nothing is added before, between or after th
 - `numpy32`: the same in float32 throughout. It follows the GPU path (`torch32`) as closely as numpy can, so float32
   problems show up on a machine without a GPU. The fused kernel sums in its own order, so the last bits can still
   differ.
-- `torch32`: float32 on the GPU with the fused attention kernel, pinned to the memory-efficient kernel. TF32 is off.
-  Head dims are zero-padded to a multiple of 8, which changes no value.
+- `torch32`: float32 with the memory-efficient attention kernel on CUDA and chunked softmax on CPU. TF32 is off.
+  The CUDA kernel zero-pads head dims to a multiple of 8, which changes no value.
 - `torch64`: float64, the same exact softmax as numpy.
 
 ## Compute
@@ -63,6 +63,12 @@ The response is returned unchanged: nothing is added before, between or after th
 `flops.py` counts dense operations from the shapes, n and R (a multiply-add counts 2; see its docstring). The runner
 refuses a prompt whose count exceeds `CAP` (5e15 FLOPs per prompt).
 
+To report both counts without running a network, pass the network folder, token count and loop count to `flops.py`.
+The sparse count uses two FLOPs per nonzero weight in each matrix multiply. Attention scores, softmax, value mixing,
+biases, activations and residuals use the same counts as before. The runner uses dense matrix multiplies and the
+dense count for its cap.
+
 ```
 python -I runner/looped.py <network_dir> <text_file> [--backend numpy|numpy32|torch32|torch64]
+python -I runner/flops.py <network_dir> <n> <R>
 ```
