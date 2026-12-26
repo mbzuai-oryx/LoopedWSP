@@ -74,7 +74,8 @@ class Cache:
 
 
 def load(name):
-    cfg = json.load(open(os.path.join(NETS, name + ".json")))
+    with open(os.path.join(NETS, name + ".json")) as f:
+        cfg = json.load(f)
     z = np.load(os.path.join(NETS, name + ".npz"))
     shape = lambda k: tuple(int(s) for s in z[k + ".shape"])
 
