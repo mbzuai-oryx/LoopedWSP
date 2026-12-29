@@ -1,4 +1,5 @@
 """CPU checks for the looped runner, grid bounds and compute counter."""
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -23,6 +24,7 @@ class TestCliGuardsAndFlops(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "input produced no tokens"):
                 looped.run(net, tokenize, "")
 
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "torch not installed")
     def test_torch32_on_cpu(self):
         path = MORE / "clrs_lcs_length"
         net = looped.load(path)
