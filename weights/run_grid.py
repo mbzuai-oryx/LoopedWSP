@@ -35,9 +35,18 @@ def load():
     return W
 
 
+def _check_side(W, n, minimum=1):
+    capacity = min(len(W["emb.row"]), len(W["emb.col"]))
+    if not minimum <= n <= capacity:
+        raise ValueError(f"maze side must be between {minimum} and {capacity}, got {n}")
+
+
 def solve(W, rows, heads=((8, 8),) * 4, charset="# SGo"):
     """rows: n strings of n characters. Returns (answer rows, loops run)."""
     n = len(rows)
+    _check_side(W, n)
+    if any(len(row) != n for row in rows):
+        raise ValueError(f"maze must have {n} rows of {n} characters")
     r, c = np.divmod(np.arange(n * n), n)
     ch = np.array([charset.index(x) for row in rows for x in row])
     h = W["emb.row"][r] + W["emb.col"][c] + W["emb.char"][ch]
@@ -67,10 +76,17 @@ def solve(W, rows, heads=((8, 8),) * 4, charset="# SGo"):
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--random":
-        arg = run.random_input("maze", int(sys.argv[2]))
+        W = load()
+        n = int(sys.argv[2])
+        _check_side(W, n, minimum=4)
+        arg = run.random_input("maze", n)
         print("input:\n" + arg)
     elif len(sys.argv) == 2:
-        arg = open(sys.argv[1]).read() if os.path.isfile(sys.argv[1]) else sys.argv[1]
+        W = load()
+        arg = sys.argv[1]
+        if os.path.isfile(arg):
+            with open(arg) as f:
+                arg = f.read()
         arg = arg[:-1] if arg.endswith("\n") else arg
     else:
         sys.exit(__doc__)
@@ -78,7 +94,7 @@ def main():
     n = len(rows)
     rows = [row.ljust(n) for row in rows]
     t0 = time.time()
-    ans, loops = solve(load(), rows)
+    ans, loops = solve(W, rows)
     print("\n".join(ans))
     valid, shortest, smallest = run.maze_check("".join(rows), "".join(ans), n)
     print(f"check: valid path {valid}, shortest {shortest}, the D<L<R<U-smallest shortest path (dataset tie-break) "

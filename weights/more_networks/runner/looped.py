@@ -47,7 +47,8 @@ def softmax(s):
 
 
 def load(net_dir):
-    cfg = json.load(open(os.path.join(net_dir, "network.json")))
+    with open(os.path.join(net_dir, "network.json")) as f:
+        cfg = json.load(f)
     z = np.load(os.path.join(net_dir, "weights.npz"))
 
     def arr(k):
@@ -92,6 +93,8 @@ def loops(rule, n):
 
 def tokens(net, tokenize, text):
     T = np.asarray(tokenize(text), dtype=np.int64)
+    if not T.size:
+        raise ValueError("input produced no tokens")
     assert T.ndim == 2 and T.shape[1] == len(net["emb"]), "tokenize must return an (n, F) array of ints"
     for f, E in enumerate(net["emb"]):
         assert T[:, f].min() >= 0 and T[:, f].max() < E.shape[0], f"field {f} out of its table's range"
@@ -140,16 +143,19 @@ def forward_numpy(net, T, R, dt=np.float64):
 
 
 def forward_torch(net, T, R, dtype_name):
-    """torch32: float32 with the fused scaled_dot_product_attention kernel, pinned to the memory-efficient kernel so
-    the result does not depend on which kernel torch picks (TF32 off). torch64: float64, exact chunked softmax as in
-    numpy. Head dims are zero-padded to a multiple of 8 for the fused kernel; this changes no score or output because
-    the padding is zero."""
+    """torch32: float32, with memory-efficient attention on CUDA and chunked softmax on CPU. torch64: float64,
+    with chunked softmax on either device. TF32 is off. Head dims are zero-padded to a multiple of 8 for the
+    fused kernel; this changes no score or output because the padding is zero."""
     import torch
-    import torch.nn.functional as F
-    from torch.nn.attention import SDPBackend, sdpa_kernel
-    torch.backends.cuda.matmul.allow_tf32 = False
-    torch.backends.cudnn.allow_tf32 = False
     dev = "cuda" if torch.cuda.is_available() else "cpu"
+    if dev == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+    fused = dev == "cuda" and dtype_name == "torch32"
+    if fused:
+        import torch.nn.functional as F
+        from torch.nn.attention import SDPBackend, sdpa_kernel
+        pad8 = lambda x: F.pad(x, (0, (-x.shape[-1]) % 8))
     dt = torch.float32 if dtype_name == "torch32" else torch.float64
     t = lambda a: torch.as_tensor(a, dtype=dt, device=dev)
     Tt = torch.as_tensor(T, device=dev)
@@ -157,7 +163,6 @@ def forward_torch(net, T, R, dtype_name):
     for f in range(1, T.shape[1]):
         h = h + t(net["emb"][f])[Tt[:, f]]
     Ls = [{k: (t(v) if isinstance(v, np.ndarray) else v) for k, v in L.items()} for L in net["layers"]]
-    pad8 = lambda x: F.pad(x, (0, (-x.shape[-1]) % 8))
     with torch.no_grad():
         for _ in range(R):
             for L in Ls:
@@ -167,7 +172,7 @@ def forward_torch(net, T, R, dtype_name):
                     for hd in L["heads"]:
                         dk, dv, causal = hd["dk"], hd["dv"], hd["mask"] == "causal"
                         q, k, v = Q[:, q0:q0 + dk], K[:, q0:q0 + dk], V[:, v0:v0 + dv]
-                        if dtype_name == "torch32":
+                        if fused:
                             with sdpa_kernel(SDPBackend.EFFICIENT_ATTENTION):
                                 o = F.scaled_dot_product_attention(pad8(q)[None, None], pad8(k)[None, None],
                                                                    pad8(v)[None, None], is_causal=causal,
@@ -177,7 +182,10 @@ def forward_torch(net, T, R, dtype_name):
                             step = _rows(k.shape[0])
                             for a in range(0, q.shape[0], step):
                                 b = min(a + step, q.shape[0])
-                                s = (q[a:b] / math.sqrt(dk)) @ k.T
+                                if dt == torch.float32:
+                                    s = (q[a:b] @ k.T) * (1.0 / math.sqrt(dk))
+                                else:
+                                    s = (q[a:b] / math.sqrt(dk)) @ k.T
                                 if causal:
                                     s = s.masked_fill(torch.arange(a, b, device=dev)[:, None]
                                                       < torch.arange(k.shape[0], device=dev)[None, :], -math.inf)
@@ -219,7 +227,8 @@ def main():
     ap.add_argument("--backend", default="numpy", choices=BACKENDS)
     a = ap.parse_args()
     net = load(a.net_dir)
-    text = open(a.text_file, encoding="utf-8", newline="").read()
+    with open(a.text_file, encoding="utf-8", newline="") as f:
+        text = f.read()
     resp, info = run(net, load_tokenizer(a.net_dir), text, a.backend)
     print(json.dumps(info), file=sys.stderr)
     sys.stdout.write(resp)
