@@ -87,3 +87,16 @@ laptop. Sudoku and the mazes run thousands of loops and take minutes; on a GPU, 
 
 `clrs_mst_prim` and `maze_size_1k` need float64: with `--backend numpy32` both give a wrong answer on their example
 input. Use `numpy` or `torch64` for them.
+
+## Check an answer
+
+`runner/grade.py` tests an answer of the Sudoku, SATLIB and size-limited maze transformers against its own question:
+
+```
+python3 runner/looped.py satlib satlib/example_input.txt > answer.txt
+python3 runner/grade.py satlib satlib/example_input.txt answer.txt
+```
+
+It prints `right`, `wrong` or `cannot tell`, with the reason. It needs no solution file: a Sudoku grid has to follow the
+rules and keep the given digits, `SAT` has to satisfy every clause, `UNSAT` is tested by a full search, and a maze path has
+to be a shortest one. Maze-Hard accepts only its own shortest path, so this check is a little looser than the scores above.
