@@ -47,3 +47,16 @@ python run.py chains "x3 = 7; x5 = x3 + 4; x9 = x5 - 2; ? x9"
 Each command prints the answer, and all but `web_of_lies` and `shuffled_objects` also check it. `--random n` (maze, graph, parity, chains) makes a random input of
 size n and runs it. A maze file has one row per line, with `#` for walls, spaces for open cells, and `S` and `G`.
 On a laptop, a 30×30 maze takes a few seconds and 10 Hanoi disks about a second.
+
+## Evaluate
+
+`evaluate.py` runs six of the networks on new random problems and checks every answer. `python evaluate.py` takes a few
+seconds; `python evaluate.py chains 63 --n 200` runs one task at the sizes you give.
+
+```
+task      size    solved  at least  one loop
+chains      63   200/200     98.5%     0/200
+```
+
+`at least` is the 95% lower bound on the share solved. `one loop` is the same network on the same problems with a single
+loop: if that solved them too, they would not test the loop.

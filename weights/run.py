@@ -359,14 +359,14 @@ def maze_check(q, out, n):
     return valid, valid and len(marked) - 1 == dist.get(s), s in dist and "".join(best) == out
 
 
-def random_input(name, n):
+def random_input(name, n, rng=None):
     """parity: n random bits; chains: a chain of n hops (values kept in 0..99), shuffled; graph: n nodes, ~1.5 n edges."""
     sizes = {"maze": (5, 128), "graph": (2, 64), "parity": (1, 4095), "chains": (0, 63)}
     if name not in sizes:
         raise ValueError(f"--random works for {', '.join(sizes)}, not {name}")
     if not sizes[name][0] <= n <= sizes[name][1]:
         raise ValueError(f"--random {name} takes a size from {sizes[name][0]} to {sizes[name][1]}, got {n}")
-    rng = random.Random()
+    rng = rng or random.Random()
     if name == "maze":  # a random spanning tree over the odd cells, n extra openings, S and G on two open cells
         g, queue = [["#"] * n for _ in range(n)], [(1, 1)]
         g[1][1] = " "
